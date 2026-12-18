@@ -1,13 +1,6 @@
 [
     {
-        "id": "eebus_sub_flow",
-        "type": "tab",
-        "label": "EEBUS Bridge Monitor",
-        "disabled": false,
-        "info": ""
-    },
-    {
-        "id": "mqtt_in_eebus",
+        "id": "53dc9c501bc1cda1",
         "type": "mqtt in",
         "z": "eebus_sub_flow",
         "name": "Cerbo EEBUS MQTT",
@@ -19,18 +12,34 @@
         "rap": true,
         "rh": 0,
         "inputs": 0,
-        "x": 100,
-        "y": 280,
+        "x": 220,
+        "y": 320,
         "wires": [
             [
-                "debug_eebus_all",
-                "switch_topic",
-                "watchdog_trigger"
+                "060136ca18d14f27",
+                "1ae0b5916688a9ac"
             ]
         ]
     },
     {
-        "id": "switch_topic",
+        "id": "060136ca18d14f27",
+        "type": "debug",
+        "z": "eebus_sub_flow",
+        "name": "Alle EEBUS Events",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 510,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "1ae0b5916688a9ac",
         "type": "switch",
         "z": "eebus_sub_flow",
         "name": "Topic Routing",
@@ -66,48 +75,91 @@
         "checkall": "true",
         "repair": false,
         "outputs": 5,
-        "x": 380,
-        "y": 280,
+        "x": 500,
+        "y": 320,
         "wires": [
             [
-                "fn_heartbeat"
+                "b0ab616e26a49926",
+                "13deb2b9f7e74e26"
             ],
             [
-                "fn_discovery"
+                "12520f0f91a4e714"
             ],
             [
-                "3a123dce8557e76c"
+                "5fe3bde4f150fd13"
             ],
             [
-                "debug_status",
-                "fn_status_check"
+                "95e1ce056ae830c4",
+                "7f2007270b5364b2"
             ],
             [
-                "391e96c55e8d4ae2"
+                "c5b1264c998d3a39"
             ]
         ]
     },
     {
-        "id": "fn_heartbeat",
+        "id": "b0ab616e26a49926",
         "type": "function",
         "z": "eebus_sub_flow",
         "name": "Heartbeat Parse",
-        "func": "node.status({fill:\"green\", shape:\"dot\", text: \"Aktiv: \" + msg.payload.cerbo_ski.substring(0,8) + \"...\"});\nmsg.payload = {\n    status: msg.payload.status,\n    ski: msg.payload.cerbo_ski,\n    letzter_kontakt: msg.payload.timestamp\n};\nreturn msg;",
+        "func": "let data = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\nconst ski = (data && typeof data.cerbo_ski === \"string\") ? data.cerbo_ski : \"\";\nconst shortSki = ski.length >= 8 ? ski.substring(0, 8) + \"...\" : (ski || \"unbekannt\");\n\nnode.status({fill:\"green\", shape:\"dot\", text: \"Aktiv: \" + shortSki});\nmsg.payload = {\n    status: (data && data.status) || \"active\",\n    ski: ski,\n    letzter_kontakt: (data && data.timestamp) || new Date().toISOString()\n};\nreturn msg;",
         "outputs": 1,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 700,
-        "y": 60,
+        "x": 840,
+        "y": 100,
         "wires": [
             [
-                "debug_heartbeat"
+                "67480e648d03591b"
             ]
         ]
     },
     {
-        "id": "fn_discovery",
+        "id": "67480e648d03591b",
+        "type": "debug",
+        "z": "eebus_sub_flow",
+        "name": "Heartbeat Log",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1100,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "13deb2b9f7e74e26",
+        "type": "trigger",
+        "z": "eebus_sub_flow",
+        "name": "180s Watchdog",
+        "op1": "",
+        "op2": "{\"active\":true,\"power_limit_w\":4200,\"failsafe\":\"timeout\",\"source\":\"watchdog\"}",
+        "op1type": "nul",
+        "op2type": "json",
+        "duration": "180",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 840,
+        "y": 150,
+        "wires": [
+            [
+                "5fe3bde4f150fd13"
+            ]
+        ]
+    },
+    {
+        "id": "12520f0f91a4e714",
         "type": "function",
         "z": "eebus_sub_flow",
         "name": "Discovery Parse",
@@ -117,50 +169,16 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 700,
-        "y": 180,
+        "x": 840,
+        "y": 200,
         "wires": [
             [
-                "debug_discovery"
+                "3ed8aa78246cb065"
             ]
         ]
     },
     {
-        "id": "debug_eebus_all",
-        "type": "debug",
-        "z": "eebus_sub_flow",
-        "name": "Alle EEBUS Events",
-        "active": false,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 390,
-        "y": 80,
-        "wires": []
-    },
-    {
-        "id": "debug_heartbeat",
-        "type": "debug",
-        "z": "eebus_sub_flow",
-        "name": "Heartbeat Log",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 960,
-        "y": 60,
-        "wires": []
-    },
-    {
-        "id": "debug_discovery",
+        "id": "3ed8aa78246cb065",
         "type": "debug",
         "z": "eebus_sub_flow",
         "name": "Discovery Geräte",
@@ -172,32 +190,15 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 950,
-        "y": 180,
+        "x": 1110,
+        "y": 200,
         "wires": []
     },
     {
-        "id": "debug_status",
+        "id": "95e1ce056ae830c4",
         "type": "debug",
         "z": "eebus_sub_flow",
         "name": "Verbindungsstatus",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 830,
-        "y": 540,
-        "wires": []
-    },
-    {
-        "id": "4626f018695b03f2",
-        "type": "debug",
-        "z": "eebus_sub_flow",
-        "name": "PV Limit",
         "active": false,
         "tosidebar": true,
         "console": false,
@@ -206,154 +207,219 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1280,
-        "y": 380,
+        "x": 910,
+        "y": 560,
         "wires": []
     },
     {
-        "id": "3a123dce8557e76c",
-        "type": "function",
-        "z": "eebus_sub_flow",
-        "name": "§14a Steuerung",
-        "func": "let data = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\n\n// 1. Status und echte Leistung robust auslesen\nlet wpActive = flow.get(\"wp_active\") !== undefined ? flow.get(\"wp_active\") : true;\nlet wpPower  = flow.get(\"wp_power\") !== undefined ? flow.get(\"wp_power\") : 0;\n\nlet wbActive = flow.get(\"wb_active\") !== undefined ? flow.get(\"wb_active\") : false;\nlet wbPower  = flow.get(\"wb_power\") !== undefined ? flow.get(\"wb_power\") : 0;\n\nlet msgWP = {};\nlet msgWB = {};\nlet msgStatus = {}; \n\nlet isLimited = (data && data.active === true);\n\nif (isLimited) {\n    let totalBudget = data.power_limit_w || 4200;\n    \n    msgStatus = { payload: true, limit_w: totalBudget };\n    \n    // Fall 1: Wärmepumpe zieht aktiv Leistung -> Sie bekommt Vorrang\n    if (wpActive && wpPower > 0) {\n        let dynamicBudgetWB = Math.max(0, totalBudget - wpPower);\n        \n        node.status({fill: \"red\", shape: \"dot\", text: \"§14a aktiv: WP läuft (\" + wpPower + \"W) -> WB Restbudget: \" + dynamicBudgetWB + \"W\"});\n        \n        msgWP = { payload: totalBudget, restricted: true, device: \"heatpump\" };\n        msgWB = { payload: (wbActive && wbPower > 0) ? dynamicBudgetWB : 0, restricted: true, device: \"wallbox\" };\n    } \n    // Fall 2: Wärmepumpe ist aus oder zieht 0W\n    else {\n        node.status({fill: \"orange\", shape: \"dot\", text: \"§14a aktiv: WP aus -> WB darf mit vollem Budget laden\"});\n        \n        msgWP = { payload: 0, restricted: true, device: \"heatpump\" };\n        \n        // KORREKTUR: Wenn die Wallbox lädt, kriegt sie das volle §14a-Budget (4200W) statt 0W!\n        let allocatedWB = (wbActive && wbPower > 0) ? totalBudget : 0;\n        msgWB = { payload: allocatedWB, restricted: true, device: \"wallbox\" };\n    }\n} else {\n    // Normalbetrieb: Keine §14a-Dimmung aktiv -> Echte Leistungswerte durchreichen!\n    node.status({fill: \"green\", shape: \"dot\", text: \"Normalbetrieb: SteuVE uneingeschränkt (Durchleitung)\"});\n    \n    msgStatus = { payload: false, limit_w: 0 };\n    \n    msgWP = { payload: wpPower, restricted: false, device: \"heatpump\" };\n    msgWB = { payload: wbPower, restricted: false, device: \"wallbox\" };\n}\n\nreturn [msgWP, msgWB, msgStatus];",
-        "outputs": 3,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 980,
-        "y": 260,
-        "wires": [
-            [
-                "91308ef1210fcd49",
-                "3a29f728d2cf386a"
-            ],
-            [
-                "83aeb799966c7533",
-                "e1d3f279986b24ad"
-            ],
-            []
-        ]
-    },
-    {
-        "id": "ac6528917886b608",
-        "type": "inject",
-        "z": "eebus_sub_flow",
-        "name": "",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "eebus/service/register_ski",
-        "payload": "{\"ski\":\"82973a00890e0d1acd62afa1594ae9412d2651f7\"}",
-        "payloadType": "json",
-        "x": 170,
-        "y": 660,
-        "wires": [
-            [
-                "7befc7d5eb73bba8"
-            ]
-        ]
-    },
-    {
-        "id": "7befc7d5eb73bba8",
-        "type": "mqtt out",
-        "z": "eebus_sub_flow",
-        "name": "",
-        "topic": "",
-        "qos": "0",
-        "retain": "false",
-        "respTopic": "",
-        "contentType": "",
-        "userProps": "",
-        "correl": "",
-        "expiry": "",
-        "broker": "cerbo_local_broker",
-        "x": 370,
-        "y": 660,
-        "wires": []
-    },
-    {
-        "id": "watchdog_trigger",
-        "type": "trigger",
-        "z": "eebus_sub_flow",
-        "name": "180s Watchdog",
-        "op1": "",
-        "op2": "{\"active\":true,\"power_limit_w\":4200,\"failsafe\":\"timeout\"}",
-        "op1type": "nul",
-        "op2type": "json",
-        "duration": "180",
-        "extend": true,
-        "overrideDelay": false,
-        "units": "s",
-        "reset": "",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 380,
-        "y": 200,
-        "wires": [
-            [
-                "3a123dce8557e76c"
-            ]
-        ]
-    },
-    {
-        "id": "fn_status_check",
+        "id": "7f2007270b5364b2",
         "type": "function",
         "z": "eebus_sub_flow",
         "name": "Status Auswerter",
-        "func": "let data = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\n\nlet msg14a = {};\nlet msgPV = {};\n\n// Kontext-Speicher für den letzten gültigen Online-Zeitpunkt\nlet lastConnectedTime = flow.get(\"eebus_last_connected\") || Date.now();\nlet now = Date.now();\n\nif (data.connected === true) {\n    // Verbindung ist da -> Zeitstempel aktualisieren und Normalbetrieb\n    flow.set(\"eebus_last_connected\", now);\n    node.status({fill: \"green\", shape: \"dot\", text: \"Verbunden\"});\n    \n    msg14a.payload = { active: false, power_limit_w: 0 };\n    msgPV.payload = { active: false, power_limit_w: 0 };\n} \nelse if (data.connected === false) {\n    // Prüfen, ob der Ausfall länger als 5 Sekunden her ist (toleriert kurze Wackler)\n    let diffSeconds = (now - lastConnectedTime) / 1000;\n    \n    if (diffSeconds > 5) {\n        node.status({fill: \"red\", shape: \"dot\", text: \"VERBINDUNG GETRENNT (>5s)!\"});\n        \n        // Fail-Safe greift erst nach 5 Sekunden echtem Ausfall\n        msg14a.payload = { active: true, power_limit_w: 4200, failsafe: true };\n        msgPV.payload = { active: false, power_limit_w: 0 };\n    } else {\n        node.status({fill: \"yellow\", shape: \"dot\", text: \"Wackler ignoriert (\" + Math.round(diffSeconds) + \"s)\"});\n        return null; // Ignoriert die Nachricht vorerst, kein Schalten!\n    }\n}\n\nreturn [msg14a, msgPV];",
+        "func": "let data = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\n\nlet lastConnectedTime = flow.get(\"eebus_last_connected\") || 0;\nlet failsafeActive = flow.get(\"eebus_failsafe_active\") === true;\nlet now = Date.now();\n\nif (data.connected === true) {\n    flow.set(\"eebus_last_connected\", now);\n\n    if (!failsafeActive) {\n        let is14a = flow.get(\"eebus_14a_active\") === true;\n        let isPV  = flow.get(\"eebus_pv_active\") === true;\n        let info  = (is14a || isPV) ? \"Verbunden (Dimmung aktiv)\" : \"Verbunden (Normalbetrieb)\";\n        node.status({fill: \"green\", shape: \"dot\", text: info});\n        return null;\n    }\n\n    flow.set(\"eebus_failsafe_active\", false);\n    node.status({fill: \"green\", shape: \"dot\", text: \"Verbunden (Recovery aus Fail-Safe)\"});\n\n    let msg14a = {\n        payload: {\n            active: flow.get(\"eebus_14a_active\") === true,\n            power_limit_w: flow.get(\"eebus_14a_limit_w\") || 0,\n            source: \"recovery\"\n        }\n    };\n    let msgPV = {\n        payload: {\n            active: flow.get(\"eebus_pv_active\") === true,\n            power_limit_w: flow.get(\"eebus_pv_limit_w\") || 0,\n            source: \"recovery\"\n        }\n    };\n    return [msg14a, msgPV];\n} \nelse if (data.connected === false) {\n    let diffSeconds = (now - lastConnectedTime) / 1000;\n\n    if (diffSeconds > 5) {\n        if (failsafeActive) {\n            node.status({fill: \"red\", shape: \"dot\", text: \"FAIL-SAFE AKTIV (Getrennt)\"});\n            return null;\n        }\n        flow.set(\"eebus_failsafe_active\", true);\n        node.status({fill: \"red\", shape: \"dot\", text: \"VERBINDUNG GETRENNT (>5s) -> Fail-Safe!\"});\n\n        let msg14a = { payload: { active: true, power_limit_w: 4200, failsafe: true, source: \"failsafe\" } };\n        let msgPV  = { payload: { active: false, power_limit_w: 0, source: \"failsafe\" } };\n        return [msg14a, msgPV];\n    } else {\n        node.status({fill: \"yellow\", shape: \"dot\", text: \"Wackler ignoriert (\" + Math.round(diffSeconds) + \"s)\"});\n        return null;\n    }\n}\n\nreturn null;",
         "outputs": 2,
         "timeout": "",
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 750,
-        "y": 320,
+        "x": 890,
+        "y": 360,
         "wires": [
             [
-                "3a123dce8557e76c"
+                "5fe3bde4f150fd13"
             ],
             [
-                "391e96c55e8d4ae2"
+                "c5b1264c998d3a39"
             ]
         ]
     },
     {
-        "id": "391e96c55e8d4ae2",
+        "id": "9b196d3d992d3597",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "Systemstart (Fail-Safe)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "0.5",
+        "topic": "",
+        "payload": "{\"connected\":false}",
+        "payloadType": "json",
+        "x": 550,
+        "y": 500,
+        "wires": [
+            [
+                "7f2007270b5364b2",
+                "13deb2b9f7e74e26"
+            ]
+        ]
+    },
+    {
+        "id": "9af2e780e40c57b3",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "10s Refresh",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "10",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "1.5",
+        "topic": "",
+        "payload": "refresh",
+        "payloadType": "str",
+        "x": 890,
+        "y": 420,
+        "wires": [
+            [
+                "5fe3bde4f150fd13",
+                "c5b1264c998d3a39"
+            ]
+        ]
+    },
+    {
+        "id": "5fe3bde4f150fd13",
+        "type": "function",
+        "z": "eebus_sub_flow",
+        "name": "§14a Steuerung",
+        "func": "let data = msg.payload;\nif (typeof data === \"string\") {\n    try {\n        data = JSON.parse(data);\n    } catch (e) {\n        data = {};\n    }\n}\n\n// --- Hardware-Parameter (an Kermi & openWB anpassbar) ---\nconst WP_MIN_BUDGET_W = 2200;  // Mindestfreigabe für WP-Verdichterstart\nconst WP_MAX_W        = 6500;  // Max. elektrische Aufnahme WP inkl. Heizstab (für Freigabe-Check)\nconst WB_MIN_1P_W     = 1380;  // 6A einphasig (230V * 6A)\nconst WB_MIN_3P_W     = 4140;  // 6A dreiphasig (230V * 3 * 6A)\nconst WB_MAX_W        = 11000; // Max. Ladeleistung Wallbox (11 kW)\nconst WB_HAS_1P3P     = true;  // true, falls Wallbox 1p/3p umschalten kann\n\n// 1. EEBUS / Fail-Safe / Refresh unterscheiden\nlet isControlMsg = (data && typeof data === \"object\" && \"active\" in data);\nlet isLimited = false;\nlet gridLimitW = 4200;\n\nif (isControlMsg) {\n    if (data.source === \"eebus\") {\n        flow.set(\"eebus_14a_active\", data.active === true);\n        flow.set(\"eebus_14a_limit_w\", Number(data.power_limit_w) || 4200);\n    }\n    if (data.failsafe) {\n        flow.set(\"eebus_failsafe_active\", true);\n    }\n    isLimited = (data.active === true);\n    gridLimitW = Number(data.power_limit_w) || 4200;\n\n    flow.set(\"current_14a_active\", isLimited);\n    flow.set(\"current_14a_limit_w\", gridLimitW);\n} else {\n    isLimited = flow.get(\"current_14a_active\") === true;\n    gridLimitW = flow.get(\"current_14a_limit_w\") || 4200;\n}\n\n// 2. Aktuelle Ist-Leistungen aus dem Flow-Kontext lesen\nlet wpActive   = flow.get(\"wp_active\") !== undefined ? flow.get(\"wp_active\") : true;\nlet wpPower    = Number(flow.get(\"wp_power\")) || 0;\n\nlet wbActive   = flow.get(\"wb_active\") !== undefined ? flow.get(\"wb_active\") : false;\nlet wbPower    = Number(flow.get(\"wb_power\")) || 0;\n\n// Aktuelle PV-Erzeugung (W) und Haus-Grundlast ohne SteuVE (W)\n// Fallback auf pv_surplus_w, falls noch alte Test-Buttons vorhanden sind\nlet pvPower    = flow.get(\"pv_power_w\") !== undefined ? Number(flow.get(\"pv_power_w\")) : (Number(flow.get(\"pv_surplus_w\")) || 0);\nlet housePower = Number(flow.get(\"house_power_w\")) || 0;\n\n// Für WP + WB nutzbare Eigen-PV (PV-Erzeugung abzüglich normalem Hausverbrauch)\nlet usablePvW  = Math.max(0, pvPower - housePower);\n\nlet msgWP = {};\nlet msgWB = {};\nlet msgStatus = {};\n\nif (isLimited) {\n    // Verfügbares Gesamtbudget für alle SteuVE zusammen\n    let totalBudget = gridLimitW + usablePvW;\n\n    // Was würden die aktuell aktiven Geräte maximal bzw. aktuell ziehen?\n    // Für die Wallbox prüfen wir gegen WB_MAX_W (11 kW), damit sie bei Sonne wirklich voll ungedrosselt (-1) laufen darf!\n    let neededByWP = wpActive ? Math.max(wpPower, WP_MIN_BUDGET_W) : 0;\n    let maxDemandActiveDevices = (wpActive ? Math.max(wpPower, WP_MAX_W) : 0) + (wbActive ? WB_MAX_W : 0);\n    let currentNetGridDraw = Math.max(0, (wpActive ? wpPower : 0) + (wbActive ? wbPower : 0) - usablePvW);\n\n    // FALL A: Genug PV-Erzeugung da! Selbst bei voller Fahrt beider aktiver Geräte bleibt der Netzbezug <= gridLimitW\n    if (totalBudget >= maxDemandActiveDevices) {\n        node.status({\n            fill: \"blue\",\n            shape: \"dot\",\n            text: `§14a anliegend (${gridLimitW}W), aber PV deckt alles! (PV: ${pvPower}W, Netzbezug SteuVE: ${currentNetGridDraw}W) -> FREI`\n        });\n\n        msgWP = {\n            payload: -1,\n            actual_power: wpPower,\n            sg_ready_dim: false,\n            restricted: false,\n            covered_by_pv: true,\n            device: \"heatpump\"\n        };\n\n        msgWB = {\n            payload: -1,\n            target_amps: 16,\n            target_phases: 3,\n            actual_power: wbPower,\n            restricted: false,\n            pause_charge: false,\n            covered_by_pv: true,\n            device: \"wallbox\"\n        };\n\n        msgStatus = {\n            payload: {\n                limited_signal: true,\n                throttling_active: false,\n                reason: \"covered_by_pv\",\n                grid_limit_w: gridLimitW,\n                pv_power_w: pvPower,\n                house_power_w: housePower,\n                usable_pv_w: usablePvW,\n                effective_budget_w: totalBudget,\n                net_grid_steuve_w: currentNetGridDraw\n            }\n        };\n\n        return [msgWP, msgWB, msgStatus];\n    }\n\n    // FALL B: PV reicht nicht für unbegrenzten Vollausbau -> Aktives EMS-Budgetmanagement greift!\n    let wpAllowedW = wpActive ? ((totalBudget >= WP_MAX_W) ? -1 : Math.max(WP_MIN_BUDGET_W, totalBudget)) : 0;\n    let wpRestricted = (wpActive && wpAllowedW !== -1);\n    let wpSgReadyDim = (totalBudget < WP_MIN_BUDGET_W);\n\n    // Wallbox erhält das Restbudget nach Abzug des tatsächlichen aktuellen WP-Verbrauchs\n    let rawWbBudget = Math.max(0, totalBudget - (wpActive ? wpPower : 0));\n    let minWbRequired = WB_HAS_1P3P ? WB_MIN_1P_W : WB_MIN_3P_W;\n\n    let wbAllowedW = 0;\n    let wbAmps = 0;\n    let wbPhases = 3;\n    let wbRestricted = true;\n    let wbState = \"AUS\";\n\n    if (wbActive) {\n        if (rawWbBudget >= WB_MAX_W) {\n            // Genug PV + Netzbudget für volle 11 kW an der Wallbox!\n            wbAllowedW = -1;\n            wbAmps = 16;\n            wbPhases = 3;\n            wbRestricted = false;\n            wbState = \"FREI (11kW durch PV gedeckt)\";\n        } else if (rawWbBudget >= WB_MIN_3P_W) {\n            wbAllowedW = rawWbBudget;\n            wbPhases = 3;\n            wbAmps = Math.floor(wbAllowedW / (230 * 3));\n            wbState = wbAllowedW + \"W (\" + wbAmps + \"A 3p)\";\n        } else if (WB_HAS_1P3P && rawWbBudget >= WB_MIN_1P_W) {\n            wbAllowedW = rawWbBudget;\n            wbPhases = 1;\n            wbAmps = Math.min(16, Math.floor(wbAllowedW / 230));\n            wbState = wbAllowedW + \"W (\" + wbAmps + \"A 1p)\";\n        } else {\n            wbAllowedW = 0;\n            wbAmps = 0;\n            wbState = \"PAUSE (<\" + minWbRequired + \"W Rest)\";\n        }\n    } else {\n        wbRestricted = false;\n    }\n\n    let statusColor = (wbAllowedW === 0 && wbActive) ? \"red\" : \"orange\";\n    node.status({\n        fill: statusColor,\n        shape: \"dot\",\n        text: `§14a aktiv (Netz ${gridLimitW}W + PV-nutzbar ${usablePvW}W = ${totalBudget}W) | WP: ${wpPower}W -> WB: ${wbState}`\n    });\n\n    msgWP = {\n        payload: wpAllowedW,\n        actual_power: wpPower,\n        sg_ready_dim: wpSgReadyDim,\n        restricted: wpRestricted,\n        covered_by_pv: !wpRestricted,\n        device: \"heatpump\"\n    };\n\n    msgWB = {\n        payload: wbAllowedW,\n        target_amps: wbAmps,\n        target_phases: wbPhases,\n        actual_power: wbPower,\n        restricted: wbRestricted,\n        pause_charge: (wbActive && wbAllowedW === 0),\n        covered_by_pv: !wbRestricted,\n        device: \"wallbox\"\n    };\n\n    msgStatus = {\n        payload: {\n            limited_signal: true,\n            throttling_active: (wpRestricted || wbRestricted),\n            grid_limit_w: gridLimitW,\n            pv_power_w: pvPower,\n            house_power_w: housePower,\n            usable_pv_w: usablePvW,\n            effective_budget_w: totalBudget,\n            net_grid_steuve_w: currentNetGridDraw,\n            wp_allowed_w: wpAllowedW,\n            wb_allowed_w: wbAllowedW,\n            wb_amps: wbAmps,\n            wb_phases: wbPhases\n        }\n    };\n} else {\n    // Normalbetrieb (kein §14a-Signal aktiv)\n    node.status({\n        fill: \"green\",\n        shape: \"dot\",\n        text: `Normalbetrieb (PV: ${pvPower}W, Haus: ${housePower}W) | WP: ${wpActive ? wpPower + \"W\" : \"AUS\"} | WB: ${wbActive ? wbPower + \"W\" : \"AUS\"}`\n    });\n\n    msgWP = {\n        payload: -1,\n        actual_power: wpPower,\n        sg_ready_dim: false,\n        restricted: false,\n        device: \"heatpump\"\n    };\n\n    msgWB = {\n        payload: -1,\n        target_amps: 16,\n        target_phases: 3,\n        actual_power: wbPower,\n        restricted: false,\n        pause_charge: false,\n        device: \"wallbox\"\n    };\n\n    msgStatus = {\n        payload: {\n            limited_signal: false,\n            throttling_active: false,\n            pv_power_w: pvPower,\n            house_power_w: housePower,\n            wp_actual_w: wpPower,\n            wb_actual_w: wbPower\n        }\n    };\n}\n\nreturn [msgWP, msgWB, msgStatus];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1180,
+        "y": 300,
+        "wires": [
+            [
+                "6cd25cefc658cf5c",
+                "d699ab79c572d28a"
+            ],
+            [
+                "ecece2038d61a9f7",
+                "b52af2bd09d72379"
+            ],
+            [
+                "44be4eeeab25daf1"
+            ]
+        ]
+    },
+    {
+        "id": "44be4eeeab25daf1",
+        "type": "debug",
+        "z": "eebus_sub_flow",
+        "name": "EMS Gesamtstatus",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1470,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "c5b1264c998d3a39",
         "type": "function",
         "z": "eebus_sub_flow",
         "name": "EEG PV Limit -> Victron ESS",
-        "func": "// Daten auslesen (egal ob String oder JSON-Objekt)\nlet data = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\n\nif (data.active === true) {\n    let watt = data.power_limit_w;\n    \n    // Status visualisieren (gelb = Einspeisung gedrosselt)\n    node.status({fill: \"yellow\", shape: \"dot\", text: \"PV GEDIMMT: \" + Math.floor(watt) + \" W\"});\n    \n    // Gibt die Watt-Zahl direkt als payload für die Victron-Node aus\n    return { payload: watt };\n    \n} else {\n    // Normalbetrieb (grün = 100% Ertrag)\n    node.status({fill: \"green\", shape: \"dot\", text: \"PV Normalbetrieb (100%)\"});\n    \n    // -1 deaktiviert das ESS Feed-In Limit im Victron D-Bus (volle Einspeisung)\n    return { payload: -1 };\n}",
+        "func": "let data = msg.payload;\nif (typeof data === \"string\") {\n    try {\n        data = JSON.parse(data);\n    } catch (e) {\n        data = {};\n    }\n}\n\nlet isControlMsg = (data && typeof data === \"object\" && \"active\" in data);\nlet isLimited = false;\nlet limitWatt = 0;\n\nif (isControlMsg) {\n    if (data.source === \"eebus\") {\n        flow.set(\"eebus_pv_active\", data.active === true);\n        flow.set(\"eebus_pv_limit_w\", Number(data.power_limit_w) || 0);\n    }\n    isLimited = (data.active === true);\n    limitWatt = Number(data.power_limit_w) || 0;\n\n    flow.set(\"current_pv_active\", isLimited);\n    flow.set(\"current_pv_limit_w\", limitWatt);\n} else {\n    isLimited = flow.get(\"current_pv_active\") === true;\n    limitWatt = flow.get(\"current_pv_limit_w\") || 0;\n}\n\nif (isLimited) {\n    let watt = Math.max(0, Math.floor(limitWatt));\n    node.status({fill: \"yellow\", shape: \"dot\", text: \"PV GEDIMMT: \" + watt + \" W\"});\n    return { payload: watt, restricted: true, device: \"pv\" };\n} else {\n    node.status({fill: \"green\", shape: \"dot\", text: \"PV Normalbetrieb (100%)\"});\n    return { payload: -1, restricted: false, device: \"pv\" };\n}",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1000,
-        "y": 420,
+        "x": 1200,
+        "y": 460,
         "wires": [
             [
-                "4626f018695b03f2",
-                "eebus_gate_switch"
+                "47cd29ba3dbef867",
+                "2523a75428e1f9a5"
             ]
         ]
     },
     {
-        "id": "dfb12a87ce5e4897",
+        "id": "47cd29ba3dbef867",
+        "type": "debug",
+        "z": "eebus_sub_flow",
+        "name": "PV Limit",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1440,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "2523a75428e1f9a5",
+        "type": "switch",
+        "z": "eebus_sub_flow",
+        "name": "Sicherheits-Gate PV",
+        "property": "eebus_armed",
+        "propertyType": "flow",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "false"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "x": 1480,
+        "y": 480,
+        "wires": [
+            [
+                "6b78a9db48852bdc"
+            ],
+            [
+                "cc648dc09f670d89"
+            ]
+        ]
+    },
+    {
+        "id": "6b78a9db48852bdc",
+        "type": "rbe",
+        "z": "eebus_sub_flow",
+        "name": "Nur bei Änderung (Flash-Schutz)",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": false,
+        "property": "payload",
+        "topi": "topic",
+        "x": 1740,
+        "y": 460,
+        "wires": [
+            [
+                "de6cb46106209984"
+            ]
+        ]
+    },
+    {
+        "id": "de6cb46106209984",
         "type": "victron-output-settings",
         "z": "eebus_sub_flow",
         "service": "com.victronenergy.settings",
@@ -371,40 +437,32 @@
         },
         "name": "",
         "onlyChanges": false,
-        "x": 1650,
-        "y": 400,
+        "x": 2110,
+        "y": 460,
         "wires": []
     },
     {
-        "id": "boot_failsafe",
-        "type": "inject",
+        "id": "cc648dc09f670d89",
+        "type": "debug",
         "z": "eebus_sub_flow",
-        "name": "Systemstart (Fail-Safe)",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": true,
-        "onceDelay": "0.5",
-        "topic": "",
-        "payload": "{\"connected\":false}",
-        "payloadType": "json",
-        "x": 410,
-        "y": 460,
-        "wires": [
-            [
-                "fn_status_check"
-            ]
-        ]
+        "name": "Blockierter Befehl",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1690,
+        "y": 520,
+        "wires": []
     },
     {
-        "id": "eebus_gate_switch",
+        "id": "6cd25cefc658cf5c",
         "type": "switch",
         "z": "eebus_sub_flow",
-        "name": "Sicherheits-Gate",
+        "name": "Sicherheits-Gate WP",
         "property": "eebus_armed",
         "propertyType": "flow",
         "rules": [
@@ -418,19 +476,116 @@
         "checkall": "true",
         "repair": false,
         "outputs": 2,
-        "x": 1290,
-        "y": 420,
+        "x": 1700,
+        "y": 260,
+        "wires": [
+            [],
+            []
+        ]
+    },
+    {
+        "id": "d699ab79c572d28a",
+        "type": "debug",
+        "z": "eebus_sub_flow",
+        "name": "Wärmepumpe",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1680,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "ecece2038d61a9f7",
+        "type": "switch",
+        "z": "eebus_sub_flow",
+        "name": "Sicherheits-Gate WB",
+        "property": "eebus_armed",
+        "propertyType": "flow",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "false"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "x": 1700,
+        "y": 320,
+        "wires": [
+            [],
+            []
+        ]
+    },
+    {
+        "id": "b52af2bd09d72379",
+        "type": "debug",
+        "z": "eebus_sub_flow",
+        "name": "Wallbox",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1660,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "415257e657fccce1",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "Manuelles SKI-Pairing",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "eebus/service/register_ski",
+        "payload": "{\"ski\":\"82973a00890e0d1acd62afa1594ae9412d2651f7\"}",
+        "payloadType": "json",
+        "x": 300,
+        "y": 660,
         "wires": [
             [
-                "dfb12a87ce5e4897"
-            ],
-            [
-                "debug_blocked"
+                "a0d821ac370be508"
             ]
         ]
     },
     {
-        "id": "inject_arm",
+        "id": "a0d821ac370be508",
+        "type": "mqtt out",
+        "z": "eebus_sub_flow",
+        "name": "MQTT Register SKI",
+        "topic": "",
+        "qos": "0",
+        "retain": "false",
+        "broker": "cerbo_local_broker",
+        "x": 570,
+        "y": 660,
+        "wires": []
+    },
+    {
+        "id": "ebbf7e15064bb298",
         "type": "inject",
         "z": "eebus_sub_flow",
         "name": "EEBUS SCHARFSCHALTEN",
@@ -446,16 +601,16 @@
         "topic": "",
         "payload": "true",
         "payloadType": "bool",
-        "x": 240,
-        "y": 760,
+        "x": 320,
+        "y": 740,
         "wires": [
             [
-                "set_armed_var"
+                "9417f484aade6ad5"
             ]
         ]
     },
     {
-        "id": "inject_disarm",
+        "id": "44394dea5be5304d",
         "type": "inject",
         "z": "eebus_sub_flow",
         "name": "EEBUS BLOCKIEREN (Testmodus)",
@@ -471,16 +626,16 @@
         "topic": "",
         "payload": "false",
         "payloadType": "bool",
-        "x": 280,
-        "y": 800,
+        "x": 340,
+        "y": 780,
         "wires": [
             [
-                "set_armed_var"
+                "9417f484aade6ad5"
             ]
         ]
     },
     {
-        "id": "set_armed_var",
+        "id": "9417f484aade6ad5",
         "type": "change",
         "z": "eebus_sub_flow",
         "name": "Setze flow.eebus_armed",
@@ -493,416 +648,129 @@
                 "tot": "msg"
             }
         ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 590,
-        "y": 780,
+        "x": 630,
+        "y": 760,
         "wires": [
             [
-                "status_gate"
+                "cef7cea834a174ce"
             ]
         ]
     },
     {
-        "id": "status_gate",
+        "id": "cef7cea834a174ce",
         "type": "function",
         "z": "eebus_sub_flow",
         "name": "Status Anzeige",
         "func": "if (msg.payload === true) {\n    node.status({fill:\"red\", shape:\"dot\", text:\"SCHARF - Schreibt auf D-Bus\"});\n} else {\n    node.status({fill:\"grey\", shape:\"ring\", text:\"BLOCKIERT - Nur Testmodus\"});\n}\nreturn msg;",
         "outputs": 1,
-        "timeout": 0,
         "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 820,
-        "y": 780,
+        "x": 860,
+        "y": 760,
         "wires": [
             []
         ]
     },
     {
-        "id": "debug_blocked",
-        "type": "debug",
-        "z": "eebus_sub_flow",
-        "name": "Blockierter Befehl",
-        "active": false,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 1550,
-        "y": 460,
-        "wires": []
-    },
-    {
-        "id": "91308ef1210fcd49",
-        "type": "switch",
-        "z": "eebus_sub_flow",
-        "name": "Sicherheits-Gate",
-        "property": "eebus_armed",
-        "propertyType": "flow",
-        "rules": [
-            {
-                "t": "true"
-            },
-            {
-                "t": "false"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 2,
-        "x": 1510,
-        "y": 240,
-        "wires": [
-            [],
-            []
-        ]
-    },
-    {
-        "id": "3a29f728d2cf386a",
-        "type": "debug",
-        "z": "eebus_sub_flow",
-        "name": "Wärmepumpe",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 1500,
-        "y": 200,
-        "wires": []
-    },
-    {
-        "id": "83aeb799966c7533",
-        "type": "switch",
-        "z": "eebus_sub_flow",
-        "name": "Sicherheits-Gate",
-        "property": "eebus_armed",
-        "propertyType": "flow",
-        "rules": [
-            {
-                "t": "true"
-            },
-            {
-                "t": "false"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 2,
-        "x": 1510,
-        "y": 280,
-        "wires": [
-            [],
-            []
-        ]
-    },
-    {
-        "id": "e1d3f279986b24ad",
-        "type": "debug",
-        "z": "eebus_sub_flow",
-        "name": "Wallbox",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 1480,
-        "y": 320,
-        "wires": []
-    },
-    {
-        "id": "29b0c9c159ecf445",
+        "id": "14506f5c10f28ac7",
         "type": "inject",
         "z": "eebus_sub_flow",
-        "name": "WP Sollwert 5800",
+        "name": "WP Standby (40 W, betriebsbereit)",
         "props": [
             {
                 "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
             }
         ],
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"power\":5800,\"running\":true,\"mode\":\"heating\"}",
+        "payload": "{\"power\":40,\"running\":true}",
         "payloadType": "json",
-        "x": 330,
-        "y": 920,
-        "wires": [
-            [
-                "da1c7f6b96136968"
-            ]
-        ]
-    },
-    {
-        "id": "da1c7f6b96136968",
-        "type": "change",
-        "z": "eebus_sub_flow",
-        "name": "",
-        "rules": [
-            {
-                "t": "set",
-                "p": "wp_power",
-                "pt": "flow",
-                "to": "payload.power",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "wp_active",
-                "pt": "flow",
-                "to": "payload.running",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 550,
-        "y": 920,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "aa6aed51d9637e3a",
-        "type": "inject",
-        "z": "eebus_sub_flow",
-        "name": "WB 11000",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "{\"power\":11000,\"running\":true,\"current_amps\":16}",
-        "payloadType": "json",
-        "x": 300,
-        "y": 1040,
-        "wires": [
-            [
-                "12880dbee4b19276"
-            ]
-        ]
-    },
-    {
-        "id": "12880dbee4b19276",
-        "type": "change",
-        "z": "eebus_sub_flow",
-        "name": "",
-        "rules": [
-            {
-                "t": "set",
-                "p": "wb_power",
-                "pt": "flow",
-                "to": "payload.power",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "wb_active",
-                "pt": "flow",
-                "to": "payload.running",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 550,
-        "y": 1040,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "e8f30680dfc261b9",
-        "type": "inject",
-        "z": "eebus_sub_flow",
-        "name": "WP Sollwert 0",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "{\"power\":0,\"running\":true,\"mode\":\"heating\"}",
-        "payloadType": "json",
-        "x": 310,
+        "x": 340,
         "y": 880,
         "wires": [
             [
-                "171606a4de23ab2f"
+                "5c117d21d33c824e"
             ]
         ]
     },
     {
-        "id": "171606a4de23ab2f",
-        "type": "change",
-        "z": "eebus_sub_flow",
-        "name": "",
-        "rules": [
-            {
-                "t": "set",
-                "p": "wp_power",
-                "pt": "flow",
-                "to": "payload.power",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "wp_active",
-                "pt": "flow",
-                "to": "payload.running",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 550,
-        "y": 880,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "ccb347c4a611a8eb",
+        "id": "258dab202ad4675c",
         "type": "inject",
         "z": "eebus_sub_flow",
-        "name": "WB AUS",
+        "name": "WP Heizbetrieb Teillast (1.800 W)",
         "props": [
             {
                 "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
             }
         ],
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"power\":0,\"running\":false,\"current_amps\":0}",
+        "payload": "{\"power\":1800,\"running\":true}",
         "payloadType": "json",
-        "x": 300,
-        "y": 1100,
+        "x": 340,
+        "y": 920,
         "wires": [
             [
-                "7fe950fe8328590a"
+                "5c117d21d33c824e"
             ]
         ]
     },
     {
-        "id": "7fe950fe8328590a",
-        "type": "change",
-        "z": "eebus_sub_flow",
-        "name": "",
-        "rules": [
-            {
-                "t": "set",
-                "p": "wb_power",
-                "pt": "flow",
-                "to": "payload.power",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "wb_active",
-                "pt": "flow",
-                "to": "payload.running",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 550,
-        "y": 1100,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "2eee34575cbf32e6",
+        "id": "b7e2b8b27acc416f",
         "type": "inject",
         "z": "eebus_sub_flow",
-        "name": "WP Sollwert Aus",
+        "name": "WP Volllast + Heizstab (5.800 W)",
         "props": [
             {
                 "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
             }
         ],
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"power\":0,\"running\":false,\"mode\":\"off\"}",
+        "payload": "{\"power\":5800,\"running\":true}",
+        "payloadType": "json",
+        "x": 340,
+        "y": 960,
+        "wires": [
+            [
+                "5c117d21d33c824e"
+            ]
+        ]
+    },
+    {
+        "id": "3df7ced8ed57bff6",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "WP Komplett AUS (Sommer)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "{\"power\":0,\"running\":false}",
         "payloadType": "json",
         "x": 320,
-        "y": 960,
+        "y": 1000,
         "wires": [
             [
-                "0d574de47b965cec"
+                "5c117d21d33c824e"
             ]
         ]
     },
     {
-        "id": "0d574de47b965cec",
+        "id": "5c117d21d33c824e",
         "type": "change",
         "z": "eebus_sub_flow",
-        "name": "",
+        "name": "Setze WP Status",
         "rules": [
             {
                 "t": "set",
@@ -919,15 +787,240 @@
                 "tot": "msg"
             }
         ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 550,
-        "y": 960,
+        "x": 640,
+        "y": 940,
         "wires": [
-            []
+            [
+                "5fe3bde4f150fd13"
+            ]
+        ]
+    },
+    {
+        "id": "bfe2b80b270c45eb",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "WB Auto lädt / fordert (11.000 W)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "{\"power\":11000,\"running\":true}",
+        "payloadType": "json",
+        "x": 340,
+        "y": 1080,
+        "wires": [
+            [
+                "31e8460e1fd1db0e"
+            ]
+        ]
+    },
+    {
+        "id": "a08eeb908e4f7a98",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "WB Kein Auto / Ladung beendet",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "{\"power\":0,\"running\":false}",
+        "payloadType": "json",
+        "x": 330,
+        "y": 1120,
+        "wires": [
+            [
+                "31e8460e1fd1db0e"
+            ]
+        ]
+    },
+    {
+        "id": "31e8460e1fd1db0e",
+        "type": "change",
+        "z": "eebus_sub_flow",
+        "name": "Setze WB Status",
+        "rules": [
+            {
+                "t": "set",
+                "p": "wb_power",
+                "pt": "flow",
+                "to": "payload.power",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "wb_active",
+                "pt": "flow",
+                "to": "payload.running",
+                "tot": "msg"
+            }
+        ],
+        "x": 640,
+        "y": 1100,
+        "wires": [
+            [
+                "5fe3bde4f150fd13"
+            ]
+        ]
+    },
+    {
+        "id": "sim_pv_gen_0",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "PV Erzeugung: 0 W (Nacht)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "{\"pv\":0,\"house\":500}",
+        "payloadType": "json",
+        "x": 420,
+        "y": 1360,
+        "wires": [
+            [
+                "set_pv_and_house"
+            ]
+        ]
+    },
+    {
+        "id": "sim_pv_gen_3500",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "PV Erzeugung: 3.500 W (Bewölkt, Haus 500 W)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "{\"pv\":3500,\"house\":500}",
+        "payloadType": "json",
+        "x": 360,
+        "y": 1460,
+        "wires": [
+            [
+                "set_pv_and_house"
+            ]
+        ]
+    },
+    {
+        "id": "sim_pv_gen_9000",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "PV Erzeugung: 9.000 W (Sonne, Haus 600 W)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "{\"pv\":9000,\"house\":600}",
+        "payloadType": "json",
+        "x": 360,
+        "y": 1500,
+        "wires": [
+            [
+                "set_pv_and_house"
+            ]
+        ]
+    },
+    {
+        "id": "sim_pv_gen_15000",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "PV Erzeugung: 15.000 W (Volle Sonne, Haus 800 W)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": "",
+        "topic": "",
+        "payload": "{\"pv\":20000,\"house\":800}",
+        "payloadType": "json",
+        "x": 340,
+        "y": 1560,
+        "wires": [
+            [
+                "set_pv_and_house"
+            ]
+        ]
+    },
+    {
+        "id": "set_pv_and_house",
+        "type": "change",
+        "z": "eebus_sub_flow",
+        "name": "Setze PV & Haus",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pv_power_w",
+                "pt": "flow",
+                "to": "payload.pv",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "house_power_w",
+                "pt": "flow",
+                "to": "payload.house",
+                "tot": "msg"
+            }
+        ],
+        "x": 690,
+        "y": 1480,
+        "wires": [
+            [
+                "5fe3bde4f150fd13"
+            ]
+        ]
+    },
+    {
+        "id": "127dabcc15db0e56",
+        "type": "inject",
+        "z": "eebus_sub_flow",
+        "name": "PV Erzeugung: 1.500 W (Bewölkt, Haus 500 W)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": "",
+        "topic": "",
+        "payload": "{\"pv\":1500,\"house\":500}",
+        "payloadType": "json",
+        "x": 360,
+        "y": 1420,
+        "wires": [
+            [
+                "set_pv_and_house"
+            ]
         ]
     },
     {
