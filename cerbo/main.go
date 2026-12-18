@@ -6,6 +6,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -24,6 +26,9 @@ import (
 	"github.com/enbility/spine-go/spine"
 )
 
+// Version ist standardmäßig auf 1.1.0 gesetzt und kann optional beim Build per -ldflags überschrieben werden
+var Version = "1.1.0"
+
 const (
 	CertDir      = "/data/apps/eebus/cert"
 	MqttBroker   = "tcp://127.0.0.1:1883"
@@ -33,30 +38,58 @@ const (
 )
 
 type ServiceHandler struct {
-	mqttClient   mqtt.Client
-	srv          eebusapi.ServiceInterface
-	knownSkis    map[string]bool
-	knownSkisMux sync.Mutex
+	mqttClient    mqtt.Client
+	srv           eebusapi.ServiceInterface
+	knownSkis     map[string]bool
+	connectedSkis map[string]bool
+	knownSkisMux  sync.Mutex
+	localSki      string
 }
 
-func (h *ServiceHandler) publishJSON(topic string, data any) {
+func (h *ServiceHandler) publishJSON(topic string, retained bool, data any) {
 	if h.mqttClient == nil || !h.mqttClient.IsConnected() {
 		return
 	}
 	payload, err := json.Marshal(data)
 	if err == nil {
-		h.mqttClient.Publish(topic, 0, false, payload)
+		h.mqttClient.Publish(topic, 0, retained, payload)
 		log.Printf("[MQTT OK] Nachricht an '%s' gesendet.", topic)
 	}
 }
 
+func (h *ServiceHandler) isAnyRemoteConnected() bool {
+	h.knownSkisMux.Lock()
+	defer h.knownSkisMux.Unlock()
+	return len(h.connectedSkis) > 0
+}
+
 func (h *ServiceHandler) RemoteSKIConnected(srv eebusapi.ServiceInterface, ski string) {
-	h.publishJSON("eebus/status", map[string]any{"connected": true, "remote_ski": ski})
+	h.knownSkisMux.Lock()
+	h.connectedSkis[ski] = true
+	h.knownSkisMux.Unlock()
+
+	h.publishJSON("eebus/status", true, map[string]any{
+		"connected":  true,
+		"cerbo_ski":  h.localSki,
+		"remote_ski": ski,
+		"version":    Version,
+		"timestamp":  time.Now().Format(time.RFC3339),
+	})
 }
 
 func (h *ServiceHandler) RemoteSKIDisconnected(srv eebusapi.ServiceInterface, ski string) {
-	// Send a "connected: false" status when the connection drops
-	h.publishJSON("eebus/status", map[string]any{"connected": false, "remote_ski": ski})
+	h.knownSkisMux.Lock()
+	delete(h.connectedSkis, ski)
+	stillConnected := len(h.connectedSkis) > 0
+	h.knownSkisMux.Unlock()
+
+	h.publishJSON("eebus/status", true, map[string]any{
+		"connected":  stillConnected,
+		"cerbo_ski":  h.localSki,
+		"remote_ski": ski,
+		"version":    Version,
+		"timestamp":  time.Now().Format(time.RFC3339),
+	})
 }
 
 func (h *ServiceHandler) VisibleRemoteServicesUpdated(srv eebusapi.ServiceInterface, entries []shipapi.RemoteService) {
@@ -74,69 +107,92 @@ func (h *ServiceHandler) VisibleRemoteServicesUpdated(srv eebusapi.ServiceInterf
 		}
 	}
 
-	// NEU: Liste der gefundenen Remote-Services an Node-RED senden!
-	h.publishJSON("eebus/discovery", map[string]any{
-		"count":   len(entries),
-		"devices": deviceList,
+	h.publishJSON("eebus/discovery", false, map[string]any{
+		"count":     len(entries),
+		"devices":   deviceList,
+		"version":   Version,
 		"timestamp": time.Now().Format(time.RFC3339),
 	})
 }
 
 func (h *ServiceHandler) ServicePairingDetailUpdate(ski string, detail *shipapi.ConnectionStateDetail) {}
-func (h *ServiceHandler) ServiceShipIDUpdate(ski string, shipID string) {}
+func (h *ServiceHandler) ServiceShipIDUpdate(ski string, shipID string)                                {}
 
 // SPINE Event Handler
 func (h *ServiceHandler) HandleEvent(payload spineapi.EventPayload) {
+	cerboSki := h.localSki
+	if cerboSki == "" {
+		cerboSki = payload.Ski
+	}
+
+	// 1. Heartbeat abfangen – auch dann, wenn spine-go payload.Data == nil sendet
+	isHeartbeatFunc := payload.Function == spinemodel.FunctionTypeDeviceDiagnosisHeartbeatData ||
+		payload.Function == spinemodel.FunctionTypeDeviceDiagnosisStateData
+
+	isHeartbeatData := false
+	if payload.Data != nil {
+		switch payload.Data.(type) {
+		case *spinemodel.DeviceDiagnosisHeartbeatDataType, *spinemodel.DeviceDiagnosisStateDataType:
+			isHeartbeatData = true
+		}
+	}
+
+	if isHeartbeatFunc || isHeartbeatData {
+		h.publishJSON("eebus/heartbeat", false, map[string]any{
+			"status":     "active",
+			"cerbo_ski":  cerboSki,
+			"remote_ski": payload.Ski,
+			"version":    Version,
+			"timestamp":  time.Now().Format(time.RFC3339),
+		})
+		return
+	}
+
 	if payload.Data == nil {
 		return
 	}
 
-	// 1. NEU: Heartbeat (DeviceDiagnosis) abfangen und an Node-RED senden
-	if _, ok := payload.Data.(*spinemodel.DeviceDiagnosisStateDataType); ok {
-		h.publishJSON("eebus/heartbeat", map[string]any{
-			"status":    "active",
-			"cerbo_ski": payload.Ski,
-			"timestamp": time.Now().Format(time.RFC3339),
-		})
-		// log.Printf("[EEBUS] Heartbeat empfangen") // Optional: Auskommentiert, damit der Log nicht zu unübersichtlich wird
-		return
-	}
-
-	// 2. Leistungs-Limits auswerten (wie bisher)
+	// 2. Leistungs-Limits auswerten (§ 14a und EEG)
 	if data, ok := payload.Data.(*spinemodel.LoadControlLimitListDataType); ok && data != nil {
 		for _, item := range data.LoadControlLimitData {
 			if item.Value == nil || item.Value.Number == nil || item.LimitId == nil {
 				continue
 			}
 
-			// Leistungswert (Watt) errechnen
+			limitActive := true
+			if item.IsLimitActive != nil {
+				limitActive = *item.IsLimitActive
+			}
+
 			val := float64(*item.Value.Number)
 			if item.Value.Scale != nil {
-				for i := 0; i < int(*item.Value.Scale); i++ {
+				scale := int(*item.Value.Scale)
+				for i := 0; i < scale; i++ {
 					val *= 10
 				}
-				for i := 0; i > int(*item.Value.Scale); i-- {
+				for i := 0; i > scale; i-- {
 					val /= 10
 				}
 			}
 
 			limitId := *item.LimitId
 
-			// Unterscheidung zwischen § 14a (Bezug) und EEG (Einspeisung)
 			if limitId == 1 {
-				log.Printf("[EEBUS § 14a] Vorgabe Netzbezug empfangen: %.1f W", val)
-				h.publishJSON("eebus/grid/limit", map[string]any{
-					"active":        val > 0 && val < 25000,
+				log.Printf("[EEBUS § 14a] Vorgabe Netzbezug empfangen: %.1f W (aktiv: %v)", val, limitActive)
+				h.publishJSON("eebus/grid/limit", false, map[string]any{
+					"active":        limitActive && val > 0 && val < 25000,
 					"power_limit_w": val,
 					"source":        "eebus",
+					"version":       Version,
 					"timestamp":     time.Now().Format(time.RFC3339),
 				})
 			} else if limitId == 2 {
-				log.Printf("[EEBUS EEG] Vorgabe PV-Einspeisung empfangen: %.1f W", val)
-				h.publishJSON("eebus/pv/limit", map[string]any{
-					"active":        val < 30000,
+				log.Printf("[EEBUS EEG] Vorgabe PV-Einspeisung empfangen: %.1f W (aktiv: %v)", val, limitActive)
+				h.publishJSON("eebus/pv/limit", false, map[string]any{
+					"active":        limitActive && val < 30000,
 					"power_limit_w": val,
 					"source":        "eebus",
+					"version":       Version,
 					"timestamp":     time.Now().Format(time.RFC3339),
 				})
 			}
@@ -157,54 +213,44 @@ func ensureCertificate(certFile, keyFile string) (tls.Certificate, error) {
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	certOut, _ := os.Create(certFile)
-	pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: tlsCert.Certificate[0]})
+
+	certOut, err := os.OpenFile(certFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	if err := pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: tlsCert.Certificate[0]}); err != nil {
+		certOut.Close()
+		return tls.Certificate{}, err
+	}
 	certOut.Close()
 
 	if ecdsaKey, ok := tlsCert.PrivateKey.(*ecdsa.PrivateKey); ok {
-		keyBytes, _ := x509.MarshalECPrivateKey(ecdsaKey)
-		keyOut, _ := os.Create(keyFile)
-		pem.Encode(keyOut, &pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBytes})
+		keyBytes, err := x509.MarshalECPrivateKey(ecdsaKey)
+		if err != nil {
+			return tls.Certificate{}, err
+		}
+		keyOut, err := os.OpenFile(keyFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+		if err != nil {
+			return tls.Certificate{}, err
+		}
+		if err := pem.Encode(keyOut, &pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBytes}); err != nil {
+			keyOut.Close()
+			return tls.Certificate{}, err
+		}
 		keyOut.Close()
 	}
 	return tlsCert, nil
 }
 
 func main() {
-	log.Println("Starte EEBUS Service für Cerbo GX...")
-
-	mqttOpts := mqtt.NewClientOptions().AddBroker(MqttBroker).SetClientID("cerbo-eebus-bridge")
-	mqttOpts.SetAutoReconnect(true)
-	mqttClient := mqtt.NewClient(mqttOpts)
-	mqttClient.Connect()
-
-	handler := &ServiceHandler{
-		mqttClient: mqttClient,
-		knownSkis:  make(map[string]bool),
+	showVersion := flag.Bool("version", false, "Gibt die Version aus und beendet das Programm")
+	flag.Parse()
+	if *showVersion {
+		fmt.Printf("eebus-cerbo-linux-arm v%s\n", Version)
+		os.Exit(0)
 	}
-	
-	// Auf eingehende MQTT-Nachrichten lauschen (z. B. manuelles Pairing)
-	mqttClient.Subscribe("eebus/service/register_ski", 0, func(client mqtt.Client, msg mqtt.Message) {
-		var payload struct {
-			Ski string `json:"ski"`
-		}
-		if err := json.Unmarshal(msg.Payload(), &payload); err == nil && payload.Ski != "" {
-			log.Printf("[MQTT IN] Manueller Pairing-Befehl fuer SKI erhalten: %s", payload.Ski)
-			
-			// SKI in der lokalen Liste als "bekannt" markieren
-			handler.knownSkisMux.Lock()
-			handler.knownSkis[payload.Ski] = true
-			handler.knownSkisMux.Unlock()
 
-			// SKI beim EEBUS-Service registrieren, falls dieser schon laeuft
-			if handler.srv != nil {
-				handler.srv.RegisterRemoteSKI(payload.Ski)
-				log.Printf("[EEBUS] SKI %s erfolgreich fuer Pairing freigeschaltet.", payload.Ski)
-			}
-		} else {
-			log.Printf("[MQTT ERROR] Ungueltiges Pairing-Payload: %s", string(msg.Payload()))
-		}
-	})
+	log.Printf("Starte EEBUS Service für Cerbo GX (v%s)...", Version)
 
 	if err := os.MkdirAll(CertDir, 0755); err != nil {
 		log.Fatalf("Zertifikatsordner fehlerhaft: %v", err)
@@ -212,17 +258,80 @@ func main() {
 	certFile := filepath.Join(CertDir, "cert.crt")
 	keyFile := filepath.Join(CertDir, "cert.key")
 
-	tlsCert, _ := ensureCertificate(certFile, keyFile)
+	tlsCert, err := ensureCertificate(certFile, keyFile)
+	if err != nil {
+		log.Fatalf("Zertifikat konnte nicht geladen/erstellt werden: %v", err)
+	}
 
-	config, _ := eebusapi.NewConfiguration(
+	handler := &ServiceHandler{
+		knownSkis:     make(map[string]bool),
+		connectedSkis: make(map[string]bool),
+	}
+
+	// EEBUS-Service zuerst konfigurieren, damit localSki bereits beim MQTT-Connect bekannt ist
+	config, err := eebusapi.NewConfiguration(
 		Manufacturer, Manufacturer, DeviceModel, "1000000001",
 		spinemodel.DeviceTypeTypeEnergyManagementSystem,
 		[]spinemodel.EntityTypeType{spinemodel.EntityTypeTypeCEM},
-		4712, tlsCert, 10*time.Minute,
+		4712, tlsCert, 30*time.Second,
 	)
+	if err != nil {
+		log.Fatalf("EEBUS Konfiguration fehlerhaft: %v", err)
+	}
 
 	srv := service.NewService(config, handler)
-	srv.Setup()
+	if err := srv.Setup(); err != nil {
+		log.Fatalf("EEBUS Setup fehlgeschlagen: %v", err)
+	}
+	handler.srv = srv
+	handler.localSki = srv.LocalService().SKI()
+	log.Printf("[EEBUS] Lokale Cerbo SKI: %s (Version %s)", handler.localSki, Version)
+
+	// MQTT mit Last Will und Reconnect-fähigem Subscribe einrichten
+	lastWill := fmt.Sprintf(`{"connected":false,"reason":"service_offline","version":"%s"}`, Version)
+	mqttOpts := mqtt.NewClientOptions().
+		AddBroker(MqttBroker).
+		SetClientID("cerbo-eebus-bridge").
+		SetAutoReconnect(true).
+		SetWill("eebus/status", lastWill, 0, true)
+
+	mqttOpts.SetOnConnectHandler(func(c mqtt.Client) {
+		log.Println("[MQTT] Verbunden mit Broker.")
+		statusPayload, _ := json.Marshal(map[string]any{
+			"connected": handler.isAnyRemoteConnected(),
+			"cerbo_ski": handler.localSki,
+			"version":   Version,
+			"timestamp": time.Now().Format(time.RFC3339),
+		})
+		c.Publish("eebus/status", 0, true, statusPayload)
+
+		c.Subscribe("eebus/service/register_ski", 0, func(client mqtt.Client, msg mqtt.Message) {
+			var payload struct {
+				Ski string `json:"ski"`
+			}
+			if err := json.Unmarshal(msg.Payload(), &payload); err == nil && payload.Ski != "" {
+				log.Printf("[MQTT IN] Manueller Pairing-Befehl fuer SKI erhalten: %s", payload.Ski)
+
+				handler.knownSkisMux.Lock()
+				handler.knownSkis[payload.Ski] = true
+				handler.knownSkisMux.Unlock()
+
+				if handler.srv != nil {
+					handler.srv.RegisterRemoteSKI(payload.Ski)
+					log.Printf("[EEBUS] SKI %s erfolgreich fuer Pairing freigeschaltet.", payload.Ski)
+				}
+			} else {
+				log.Printf("[MQTT ERROR] Ungueltiges Pairing-Payload: %s", string(msg.Payload()))
+			}
+		})
+	})
+
+	mqttClient := mqtt.NewClient(mqttOpts)
+	handler.mqttClient = mqttClient
+	if token := mqttClient.Connect(); token.Wait() && token.Error() != nil {
+		log.Printf("[MQTT ERROR] Verbindung fehlgeschlagen: %v", token.Error())
+	}
+
 	spine.Events.Subscribe(handler)
 
 	localEntity := srv.LocalDevice().EntityForType(spinemodel.EntityTypeTypeCEM)
@@ -231,7 +340,6 @@ func main() {
 		f.AddFunctionType(spinemodel.FunctionTypeLoadControlLimitListData, true, true)
 		f.AddFunctionType(spinemodel.FunctionTypeLoadControlLimitDescriptionListData, true, false)
 
-		// BEIDE Limits initialisieren (1 = Bezug, 2 = PV)
 		limitId1 := spinemodel.LoadControlLimitIdType(1)
 		limitId2 := spinemodel.LoadControlLimitIdType(2)
 		initialLimits := &spinemodel.LoadControlLimitListDataType{
@@ -243,12 +351,42 @@ func main() {
 		f.SetData(spinemodel.FunctionTypeLoadControlLimitListData, initialLimits)
 	}
 
-	handler.srv = srv
 	srv.Start()
-	log.Println("[EEBUS] Service lauscht auf Port 4712.")
+
+	// Zyklischer Status- & Heartbeat-Ticker für Node-RED
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			connected := handler.isAnyRemoteConnected()
+			handler.publishJSON("eebus/status", true, map[string]any{
+				"connected": connected,
+				"cerbo_ski": handler.localSki,
+				"version":   Version,
+				"timestamp": time.Now().Format(time.RFC3339),
+			})
+			if connected {
+				handler.publishJSON("eebus/heartbeat", false, map[string]any{
+					"status":    "active",
+					"cerbo_ski": handler.localSki,
+					"version":   Version,
+					"timestamp": time.Now().Format(time.RFC3339),
+				})
+			}
+		}
+	}()
+
+	log.Printf("[EEBUS] Service v%s lauscht auf Port 4712.", Version)
 
 	stopChan := make(chan os.Signal, 1)
 	signal.Notify(stopChan, os.Interrupt, syscall.SIGTERM)
 	<-stopChan
+
+	// Beim sauberen Beenden ebenfalls offline melden
+	offlinePayload := fmt.Sprintf(`{"connected":false,"reason":"service_stopped","version":"%s"}`, Version)
+	if mqttClient.IsConnected() {
+		mqttClient.Publish("eebus/status", 0, true, offlinePayload).WaitTimeout(2 * time.Second)
+		mqttClient.Disconnect(250)
+	}
 	srv.Shutdown()
 }
